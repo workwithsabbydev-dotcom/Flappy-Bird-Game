@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Flap - Night Aesthetic</title>
+    <!-- Use a modern Google Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        /* CSS Resets & Setup */
+        * {
+            box-sizing: border-box;
+            user-select: none;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #050510;
+            color: #ffffff;
+            font-family: 'Outfit', sans-serif;
+            /* Prevent scrolling on mobile devices */
+            touch-action: none; 
+        }
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        /* --- UI Overlay Layer --- */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+        }
+
+        /* Live Score Display */
+        #score-display {
+            position: absolute;
+            top: 10%;
+            font-size: 5rem;
+            font-weight: 900;
+            color: rgba(255, 255, 255, 0.9);
+            text-shadow: 0 0 20px rgba(0, 240, 255, 0.8), 0 0 40px rgba(0, 240, 255, 0.4);
+            z-index: 10;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            transform: scale(1);
+        }
+        #score-display.pulse {
+            animation: scorePop 0.2s ease-out;
+        }
+        @keyframes scorePop {
+            0% { transform: scale(1.3); }
+            100% { transform: scale(1); }
+        }
+
+        /* --- Glassmorphism Menus --- */
+        .panel {
+            background: rgba(15, 15, 30, 0.6);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 24px;
+            padding: 50px 40px;
+            text-align: center;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.6), inset 0 0 20px rgba(255,255,255,0.05);
+            pointer-events: auto;
+            transform: translateY(30px) scale(0.95);
+            opacity: 0;
+            transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            display: none;
+            max-width: 90%;
+            width: 400px;
+        }
+        .panel.active {
+            transform: translateY(0) scale(1);
+            opacity: 1;
+            display: block;
+        }
+
+        /* Typography */
+        h1 {
+            margin: 0 0 10px 0;
+            font-size: 3.5rem;
+            line-height: 1.1;
+            background: linear-gradient(135deg, #00f0ff, #ff0055);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 0 15px rgba(0, 240, 255, 0.4));
+            text-transform: uppercase;
+        }
+        p.subtitle {
+            color: #a0a5cc;
+            font-size: 1.1rem;
+            margin-bottom: 35px;
+            letter-spacing: 1px;
+        }
+        p.instructions {
+            margin-top: 30px;
+            font-size: 0.9rem;
+            color: #6c7293;
+            letter-spacing: 0.5px;
+        }
+
+        /* Buttons */
+        button {
+            background: linear-gradient(45deg, #00f0ff, #0055ff);
+            border: none;
+            padding: 16px 45px;
+            border-radius: 50px;
+            color: white;
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.3rem;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 0 20px rgba(0, 85, 255, 0.5);
+            transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        button:hover {
+            transform: scale(1.08);
+            box-shadow: 0 0 30px rgba(0, 240, 255, 0.8), 0 0 10px #ff0055;
+        }
+        button:active {
+            transform: scale(0.95);
+        }
+
+        /* Score Display Rows in Game Over */
+        .score-board {
+            display: flex;
+            justify-content: space-around;
+            background: rgba(0,0,0,0.3);
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 35px;
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+        .score-col {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .score-label {
+            color: #6c7293;
+            font-weight: 700;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            margin-bottom: 5px;
+        }
+        .score-val {
+            font-size: 2.5rem;
+            font-weight: 900;
+            color: #00f0ff;
+            text-shadow: 0 0 15px rgba(0, 240, 255, 0.6);
+        }
+        .high-score-val {
+            font-size: 2.5rem;
+            font-weight: 900;
+            color: #ff0055;
+            text-shadow: 0 0 15px rgba(255, 0, 85, 0.6);
+        }
+
+        /* Mobile Adjustments */
+        @media (max-width: 500px) {
+            h1 { font-size: 2.8rem; }
+            .panel { width: 90%; padding: 40px 20px; }
+            #score-display { font-size: 4rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Game Canvas -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- UI Overlays -->
+    <div id="ui-layer">
+        <div id="score-display">0</div>
+        
+        <!-- Start Game Overlay -->
+        <div id="start-panel" class="panel active">
+            <h1>Neon Flap</h1>
+            <p class="subtitle">Night Aesthetic Vibe</p>
+            <button id="start-btn">Play Now</button>
+            <p class="instructions">Space, Click, or Tap to hover</p>
+        </div>
+
+        <!-- Game Over Overlay -->
+        <div id="game-over-panel" class="panel">
+            <h1>Crashed!</h1>
+            
+            <div class="score-board">
+                <div class="score-col">
+                    <div class="score-label">Score</div>
+                    <div id="final-score" class="score-val">0</div>
+                </div>
+                <div class="score-col">
+                    <div class="score-label">Best</div>
+                    <div id="high-score" class="high-score-val">0</div>
+                </div>
+            </div>
+            
+            <button id="restart-btn">Try Again</button>
+        </div>
+    </div>
+
+    <!-- Main Game Logic -->
+    <script>
+        /**
+         * System Configuration & Visual Tweaks
+         */
+        const GAME_SPEED = 3.0;       // Horizontal pipe speed
+        const GRAVITY = 0.25;          // Downward pull
+        const JUMP_FORCE = -6.5;      // Upward flap strength
+        const MAX_FALL_SPEED = 12;    // Cap falling speed so we don't drop like a rock
+        const PIPE_SPAWN_RATE = 130;  // Frames between pipes
+        const PIPE_WIDTH = 70;        // Width of the neon pillars
+        const GAP_SIZE = 220;         // Vertical gap between pillars
+        
+        // Setup Canvas
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        let cw = canvas.width = window.innerWidth;
+        let ch = canvas.height = window.innerHeight;
+
+        // UI Elements
+        const uiScore = document.getElementById('score-display');
+        const pnlStart = document.getElementById('start-panel');
+        const pnlGameOver = document.getElementById('game-over-panel');
+        const btnStart = document.getElementById('start-btn');
+        const btnRestart = document.getElementById('restart-btn');
+        const txtFinalScore = document.getElementById('final-score');
+        const txtHighScore = document.getElementById('high-score');
+
+        // State Machine
+        const STATE = { MENU: 0, PLAYING: 1, GAMEOVER: 2 };
+        let currentState = STATE.MENU;
+        let frameCount = 0;
+        let score = 0;
+        let highScore = localStorage.getItem('neonFlapHighScore') || 0;
+        let shakeTimer = 0;
+
+        // Game Entities
+        let bird = null;
+        let pipes = [];
+        let particles = [];
+        let stars = [];
+
+        // Window Resize Handler
+        window.addEventListener('resize', () => {
+            cw = canvas.width = window.innerWidth;
+            ch = canvas.height = window.innerHeight;
+            if (currentState === STATE.MENU && bird) {
+                bird.y = ch / 2; // Keep bird centered on menu resize
+            }
+        });
+
+        // Helper Random
+        const randomInt = (min, max) => Math.floor(Math.random() * (max - min + 1) + min);
+
+        /**
+         * Classes
+         */
+
+        // The Player Character
+        class Bird {
+            constructor() {
+                this.radius = 16;
+                this.x = cw * 0.25;      // Quarter way across screen
+                this.y = ch / 2;
+                this.vy = 0;             // Vertical velocity
+                this.angle = 0;
+                
+                // Colors for dynamic neon look
+                this.coreColor = '#ffffff';
+                this.glowColor = '#00f0ff';
+            }
+
+            flap() {
+                this.vy = JUMP_FORCE;
+                // Create thrust particles
+                createParticles(this.x - this.radius, this.y, 8, this.glowColor, 'thrust');
+            }
+
+            update() {
+                // Apply Gravity
+                this.vy += GRAVITY;
+                if (this.vy > MAX_FALL_SPEED) this.vy = MAX_FALL_SPEED; // Terminal velocity
+                this.y += this.vy;
+
+                // Ceiling bounds
+                if (this.y - this.radius < 0) {
+                    this.y = this.radius;
+                    this.vy = 0;
+                }
+
+                // Tilt calculation based on velocity
+                // Moving up = tilt up, falling = tilt down
+                let targetAngle = Math.min(Math.PI / 4, Math.max(-Math.PI / 4, (this.vy * 0.1)));
+                // Smooth rotation
+                this.angle += (targetAngle - this.angle) * 0.2;
+            }
+
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.angle);
+
+                // Neon Glow
+                ctx.shadowBlur = 25;
+                ctx.shadowColor = this.glowColor;
+
+                // Core Shape: Modern sleek triangle / spaceship
+                ctx.beginPath();
+                ctx.moveTo(this.radius * 1.5, 0); // Nose
+                ctx.lineTo(-this.radius, -this.radius); // Top wing
+                ctx.lineTo(-this.radius * 0.5, 0); // Back indent
+                ctx.lineTo(-this.radius, this.radius);  // Bottom wing
+                ctx.closePath();
+
+                ctx.fillStyle = this.coreColor;
+                ctx.fill();
+                
+                // Add a bright core spot
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = this.glowColor;
+                ctx.beginPath();
+                ctx.arc(-this.radius * 0.2, 0, this.radius * 0.3, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+            
+            // For Game Over state to fall down
+            fall() {
+                this.vy += GRAVITY * 1.5; // fall faster
+                this.y += this.vy;
+                this.angle += 0.1; // Spin out of control
+            }
+        }
+
+        // The Obstacles
+        class Pipe {
+            constructor() {
+                this.x = cw;
+                this.width = PIPE_WIDTH;
+                // Minimum pipe height is 50px so there's always something visible
+                const minHeight = 50;
+                const maxHeight = ch - minHeight - GAP_SIZE;
+                // Random height for the top pipe
+                this.topHeight = randomInt(minHeight, maxHeight);
+                this.passed = false; // To track score
+                
+                // Styling
+                this.color = '#ff0055'; // Pink neon
+            }
+
+            update() {
+                this.x -= GAME_SPEED;
+            }
+
+            draw() {
+                ctx.save();
+                
+                // Top Pillar
+                this.drawNeonPillar(this.x, 0, this.width, this.topHeight);
+                
+                // Bottom Pillar
+                const bottomY = this.topHeight + GAP_SIZE;
+                const bottomHeight = ch - bottomY;
+                this.drawNeonPillar(this.x, bottomY, this.width, bottomHeight);
+
+                ctx.restore();
+            }
+
+            drawNeonPillar(px, py, pw, ph) {
+                // Body
+                ctx.fillStyle = 'rgba(20, 5, 20, 0.8)';
+                ctx.fillRect(px, py, pw, ph);
+
+                // Neon Edges
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = this.color;
+                ctx.strokeStyle = this.color;
+                ctx.lineWidth = 3;
+                ctx.strokeRect(px, py, pw, ph);
+
+                // Inner bright reflection
+                ctx.shadowBlur = 0;
+                ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(px + 4, py + 4, pw - 8, ph - 8);
+            }
+        }
+
+        // Visual effects system
+        class Particle {
+            constructor(x, y, color, type) {
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                
+                if (type === 'thrust') {
+                    // Jet engine particles
+                    this.vx = (Math.random() - 1) * 3; // go left
+                    this.vy = (Math.random() - 0.5) * 2;
+                    this.life = 1.0;
+                    this.decay = Math.random() * 0.05 + 0.05;
+                    this.size = Math.random() * 4 + 2;
+                } else if (type === 'explosion') {
+                    // Crash explosion
+                    const angle = Math.random() * Math.PI * 2;
+                    const spd = Math.random() * 8 + 2;
+                    this.vx = Math.cos(angle) * spd;
+                    this.vy = Math.sin(angle) * spd;
+                    this.life = 1.0;
+                    this.decay = Math.random() * 0.02 + 0.01;
+                    this.size = Math.random() * 6 + 3;
+                }
+            }
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.life -= this.decay;
+            }
+            draw() {
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = this.color;
+                ctx.fillStyle = `rgba(${hexToRgb(this.color)}, ${this.life})`;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI*2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            }
+        }
+
+        // Parallax Stars
+        class Star {
+            constructor() {
+                this.reset(true);
+            }
+            reset(randomX = false) {
+                this.x = randomX ? Math.random() * cw : cw;
+                this.y = Math.random() * ch;
+                this.size = Math.random() * 1.5 + 0.5;
+                this.speed = this.size * 0.5; // parallax based on size
+                this.alpha = Math.random() * 0.5 + 0.1;
+            }
+            update() {
+                this.x -= this.speed;
+                if (this.x < 0) this.reset();
+            }
+            draw() {
+                ctx.fillStyle = `rgba(255, 255, 255, ${this.alpha})`;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI*2);
+                ctx.fill();
+            }
+        }
+
+        // Helper: convert hex color to r,g,b string for alpha rgba()
+        function hexToRgb(hex) {
+            let r = parseInt(hex.slice(1, 3), 16),
+                g = parseInt(hex.slice(3, 5), 16),
+                b = parseInt(hex.slice(5, 7), 16);
+            return `${r},${g},${b}`;
+        }
+
+        /**
+         * Game Systems
+         */
+
+        function initStars() {
+            stars = [];
+            let starCount = Math.floor(cw * ch / 5000); // Responsive amount of stars
+            for (let i = 0; i < starCount; i++) {
+                stars.push(new Star());
+            }
+        }
+
+        function createParticles(x, y, count, color, type) {
+            for (let i = 0; i < count; i++) {
+                particles.push(new Particle(x, y, color, type));
+            }
+        }
+
+        function triggerScreenShake(duration) {
+            shakeTimer = duration;
+        }
+
+        // Call when game is started (from menu or restart)
+        function startGame() {
+            currentState = STATE.PLAYING;
+            score = 0;
+            uiScore.innerText = score;
+            uiScore.style.opacity = '1';
+            
+            pnlStart.classList.remove('active');
+            pnlGameOver.classList.remove('active');
+
+            bird = new Bird();
+            bird.flap(); // Flap immediately so they don't fall right away
+            pipes = [];
+            particles = [];
+            frameCount = 0;
+        }
+
+        // Call when collision is detected
+        function gameOver() {
+            currentState = STATE.GAMEOVER;
+            triggerScreenShake(20);
+            
+            // Explosion particles
+            createParticles(bird.x, bird.y, 40, '#ff0055', 'explosion');
+            createParticles(bird.x, bird.y, 20, '#ffffff', 'explosion');
+
+            uiScore.style.opacity = '0';
+            
+            // Update High Score
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('neonFlapHighScore', highScore);
+            }
+
+            // Show UI
+            txtFinalScore.innerText = score;
+            txtHighScore.innerText = highScore;
+            
+            setTimeout(() => {
+                pnlGameOver.classList.add('active');
+            }, 600); // Delay UI to let explosion play
+        }
+
+        // Input Handlers
+        function onAction() {
+            if (currentState === STATE.PLAYING) {
+                bird.flap();
+            }
+        }
+
+        // Event Listeners for Input
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' || e.code === 'ArrowUp') {
+                e.preventDefault(); // Stop page scrolling just in case
+                if (currentState === STATE.MENU) startGame();
+                else if (currentState === STATE.GAMEOVER && pnlGameOver.classList.contains('active')) startGame();
+                else onAction();
+            }
+        });
+        
+        // Setup click/touch handlers on canvas rather than global window 
+        // to not interfere with UI buttons
+        canvas.addEventListener('mousedown', onAction);
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault(); // Prevent double triggering with touch
+            onAction();
+        }, { passive: false });
+
+        btnStart.addEventListener('click', startGame);
+        btnRestart.addEventListener('click', startGame);
+
+        /**
+         * The Core Loop
+         */
+        function loop() {
+            requestAnimationFrame(loop);
+
+            // 1. CLEAR FRAME & DRAW BACKGROUND
+            // Deep night gradient
+            let bgGradient = ctx.createLinearGradient(0, 0, 0, ch);
+            bgGradient.addColorStop(0, '#030310'); // pitch black top
+            bgGradient.addColorStop(0.5, '#0a0a2a'); // deep navy
+            bgGradient.addColorStop(1, '#1b0b3b'); // purple horizon
+
+            ctx.fillStyle = bgGradient;
+            ctx.fillRect(0, 0, cw, ch);
+
+            // Draw Stars
+            stars.forEach(s => {
+                // Only move stars if playing or menu
+                if (currentState !== STATE.GAMEOVER) s.update();
+                s.draw();
+            });
+
+            // Handle Screen Shake
+            ctx.save();
+            if (shakeTimer > 0) {
+                let dx = (Math.random() - 0.5) * 15;
+                let dy = (Math.random() - 0.5) * 15;
+                ctx.translate(dx, dy);
+                shakeTimer--;
+            }
+
+            // 2. STATE UPDATES & DRAWING
+            
+            if (currentState === STATE.MENU) {
+                if (!bird) bird = new Bird(); // Dummy bird for menu
+                // Make it float in center
+                bird.y = (ch / 2) + Math.sin(Date.now() / 300) * 15;
+                bird.draw();
+            }
+
+            if (currentState === STATE.PLAYING) {
+                bird.update();
+                bird.draw();
+                
+                // Spawn Pipes
+                frameCount++;
+                if (frameCount % PIPE_SPAWN_RATE === 0) {
+                    pipes.push(new Pipe());
+                }
+
+                // Update & Draw Pipes
+                for (let i = pipes.length - 1; i >= 0; i--) {
+                    let p = pipes[i];
+                    p.update();
+                    p.draw();
+
+                    // Collision Detection (Circle to Rectangles)
+                    let hitTop = false, hitBottom = false;
+
+                    // Box dimensions for bird (simplify circle for strict hitbox)
+                    let birdLeft = bird.x - bird.radius * 0.7;
+                    let birdRight = bird.x + bird.radius * 0.7;
+                    let birdTop = bird.y - bird.radius * 0.7;
+                    let birdBottom = bird.y + bird.radius * 0.7;
+
+                    let pipeLeft = p.x;
+                    let pipeRight = p.x + p.width;
+
+                    // Check horizontal overlap
+                    if (birdRight > pipeLeft && birdLeft < pipeRight) {
+                        // Check vertical overlaps
+                        // Top pipe
+                        if (birdTop < p.topHeight) hitTop = true;
+                        // Bottom pipe
+                        if (birdBottom > p.topHeight + GAP_SIZE) hitBottom = true;
+                        
+                        if (hitTop || hitBottom) {
+                            gameOver();
+                            break; // Stop loop immediately
+                        }
+                    }
+
+                    // Score calculation
+                    if (!p.passed && p.x + p.width < bird.x) {
+                        score++;
+                        p.passed = true;
+                        uiScore.innerText = score;
+                        // Trigger score animation pop
+                        uiScore.classList.remove('pulse');
+                        void uiScore.offsetWidth; // trigger reflow
+                        uiScore.classList.add('pulse');
+                    }
+
+                    // Remove off-screen pipes
+                    if (p.x + p.width < 0) {
+                        pipes.splice(i, 1);
+                    }
+                }
+
+                // Floor collision check
+                if (bird.y + bird.radius > ch) {
+                    gameOver();
+                }
+            }
+
+            if (currentState === STATE.GAMEOVER) {
+                // Draw obstacles static
+                pipes.forEach(p => p.draw());
+                
+                // Bird falls and spins out
+                if (bird.y - bird.radius < ch) {
+                    bird.fall();
+                    bird.draw();
+                    // Leave a trail of smoke when crashing down
+                    if (Math.random() > 0.5) createParticles(bird.x, bird.y, 1, '#444466', 'thrust');
+                }
+            }
+
+            // Draw Particles (Always active)
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let pt = particles[i];
+                pt.update();
+                pt.draw();
+                if (pt.life <= 0) {
+                    particles.splice(i, 1);
+                }
+            }
+
+            ctx.restore(); // Restore shake translation
+        }
+
+        // Start everything
+        initStars();
+        loop();
+
+    </script>
+</body>
+</html>
